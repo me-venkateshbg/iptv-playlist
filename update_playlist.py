@@ -25,29 +25,24 @@ existing_movie_bases = {
 }
 
 new_movie_bases = {
-    "cinemaraton plus",
-    "cinemax 2",
-    "filmes suspense",
     "movies action",
     "movies thriller",
     "moviesphere",
     "moviesphere uk",
     "00s replay",
     "disney channel (united states)",
-    "disney channel",
 }
 
 allowed_movie_bases = existing_movie_bases | new_movie_bases
 movie_keywords = ("star movies",)
 sports_keywords = ("star sports",)
 
-# Country codes allowed for Cinemaraton Plus / Cinemax 2 / Filmes Suspense
-explicit_movie_country_exceptions = {"cinemaraton plus", "cinemax 2", "filmes suspense"}
-
 blocked_meta_keywords = (
     ".se@", ".dk@", ".no@", ".ru@", ".tr@", ".ar@", ".es@", ".fr@", ".de@",
     ".it@", ".pt@", ".br@", ".pl@", ".ro@", ".hu@", ".bg@", ".cz@", ".mx@", ".sa@",
-    "latin america", "espanol", "czech", "brazil", "chile", "colombia", "france", "hungary",
+    ".be@", ".jp@",
+    "latin america", "espanol", "czech", "brazil", "chile", "colombia", "france",
+    "hungary", "belgium", "japan",
     "naturetime br", "naturetime es", "naturetime latam", "discovery kids",
     "wild 'n out", "wild at heart", "wildfire", "samsung wildlife"
 )
@@ -152,16 +147,12 @@ def movie_sort_key(entry):
     meta, _, _ = entry
     name = normalize_name(meta)
     new_order = {
-        "cinemaraton plus": 10,
-        "cinemax 2": 11,
-        "filmes suspense": 12,
-        "movies action": 13,
-        "movies thriller": 14,
-        "moviesphere": 15,
-        "moviesphere uk": 16,
-        "00s replay": 17,
-        "disney channel (united states)": 18,
-        "disney channel": 19,
+        "movies action": 10,
+        "movies thriller": 11,
+        "moviesphere": 12,
+        "moviesphere uk": 13,
+        "00s replay": 14,
+        "disney channel (united states)": 15,
     }
     if name in new_order:
         return (1, new_order[name], name)
@@ -232,7 +223,7 @@ for meta, block, url in parse_m3u(master_url):
     raw_name = meta.split(",")[-1].strip().lower()
     base_name = normalize_name(meta)
 
-    if any(b in meta_lower for b in blocked_meta_keywords) and base_name not in explicit_movie_country_exceptions:
+    if any(b in meta_lower for b in blocked_meta_keywords):
         continue
 
     if base_name in allowed_movie_bases or any(k in raw_name for k in movie_keywords):
@@ -256,7 +247,7 @@ with ThreadPoolExecutor(max_workers=16) as pool:
     live_movies = [e for e, alive in zip(movie_candidates, pool.map(is_stream_alive, movie_candidates)) if alive]
     live_sports = [e for e, alive in zip(sports_candidates, pool.map(is_stream_alive, sports_candidates)) if alive]
 
-# Sort English Movies: existing channels first, followed by the 9 new channels in exact order
+# Sort English Movies: existing channels first, followed by the remaining new channels in exact order
 live_movies.sort(key=movie_sort_key)
 
 # 4. Guard against writing an empty playlist if upstream fails
