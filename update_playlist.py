@@ -12,7 +12,7 @@ infotainment_keywords = (
     "naturetime", "history tv18"
 )
 
-allowed_movie_bases = {
+existing_movie_bases = {
     "movies now hd",
     "movies now",
     "hbo (united states)",
@@ -20,28 +20,42 @@ allowed_movie_bases = {
     "hbo asia",
     "sony movies (united states)",
     "sony movies",
-    "paramount movie channel",
     "paramount network (united states)",
     "paramount network",
 }
 
+new_movie_bases = {
+    "cinemaraton plus",
+    "cinemax 2",
+    "filmes suspense",
+    "movies action",
+    "movies thriller",
+    "moviesphere",
+    "moviesphere uk",
+    "00s replay",
+    "disney channel (united states)",
+    "disney channel",
+}
+
+allowed_movie_bases = existing_movie_bases | new_movie_bases
 movie_keywords = ("star movies",)
 sports_keywords = ("star sports",)
 
-# Exclude non-English regional feeds and non-nature "wild" shows (keeps [Geo-blocked])
+# Country codes allowed for Cinemaraton Plus / Cinemax 2 / Filmes Suspense
+explicit_movie_country_exceptions = {"cinemaraton plus", "cinemax 2", "filmes suspense"}
+
 blocked_meta_keywords = (
     ".se@", ".dk@", ".no@", ".ru@", ".tr@", ".ar@", ".es@", ".fr@", ".de@",
     ".it@", ".pt@", ".br@", ".pl@", ".ro@", ".hu@", ".bg@", ".cz@", ".mx@", ".sa@",
-    "latin america", "espanol", "czech", "brazil", "chile", "colombia", "france",
+    "latin america", "espanol", "czech", "brazil", "chile", "colombia", "france", "hungary",
     "naturetime br", "naturetime es", "naturetime latam", "discovery kids",
     "wild 'n out", "wild at heart", "wildfire", "samsung wildlife"
 )
 
-# Indian CDNs and raw Indian IP relays that reject US GitHub runner probes but play in India
 india_hosted_markers = (
     ".in/", "samsung-in", "samsungin", "samsungindia", "xiaomi-in", "xiaomiin",
     "jio", "tatasky", "airt", "yupp", "smartplaytv", "ottlive", "tangotv",
-    "27.124.71.27", "103.175.73.12", "103.148.210.190"
+    "103.175.73.12", "103.148.210.190"
 )
 
 def parse_m3u(url):
@@ -77,6 +91,81 @@ def set_group_title(meta_line, new_group):
     if 'group-title="' in meta_line:
         return re.sub(r'group-title="[^"]*"', f'group-title="{new_group}"', meta_line, count=1)
     return meta_line.replace("#EXTINF:-1", f'#EXTINF:-1 group-title="{new_group}"', 1)
+
+def telugu_sort_key(entry):
+    meta, _, _ = entry
+    name = normalize_name(meta)
+    is_hd = 0 if "hd" in name else 1
+
+    # 1. ETV Entertainment & General (excluding ETV News / Andhra Pradesh / Telangana / Cinema)
+    if name.startswith("etv"):
+        if any(x in name for x in ("news", "andhra", "telangana")):
+            return (70, is_hd, name)
+        if "cinema" in name:
+            return (20, is_hd, name)
+        etv_priority = {
+            "etv telugu hd": 0, "etv telugu": 1,
+            "etv plus hd": 2, "etv plus": 3,
+            "etv comedy": 4,
+            "etv josh": 5,
+            "etv life": 6,
+            "etv music": 7,
+            "etv beats": 8,
+        }
+        return (10, etv_priority.get(name, 9), is_hd, name)
+
+    # 3. Star Maa & Maa Movies
+    if "maa" in name:
+        return (30, 1 if "movie" in name else 0, is_hd, name)
+
+    # 4. Gemini
+    if "gemini" in name:
+        return (40, 1 if "movie" in name else 0, is_hd, name)
+
+    # 5. Zee Telugu (Entertainment, excluding Zee Telugu News)
+    if name.startswith("zee telugu") and "news" not in name:
+        return (45, is_hd, name)
+
+    # 6. Mango & Other Entertainment / Music / Youth / Kids
+    if "mango" in name:
+        return (50, is_hd, name)
+
+    other_entertainment_markers = (
+        "studio", "mahaa max", "musix", "telugu one", "tolly",
+        "kidz", "nickelodeon", "vanitha", "vissa", "chhaya chitram"
+    )
+    if any(k in name for k in other_entertainment_markers):
+        return (60, is_hd, name)
+
+    # 7. News Channels
+    news_markers = (
+        "news", "tv9", "ntv", "v6", "sakshi", "abn", "tv5", "hmtv",
+        "10 tv", "99tv", "big tv", "mojo tv", "6 tv", "metro tv"
+    )
+    if any(k in name for k in news_markers):
+        return (70, is_hd, name)
+
+    # 8. Regional / DD / Devotional / Health at the end of Telugu list
+    return (80, is_hd, name)
+
+def movie_sort_key(entry):
+    meta, _, _ = entry
+    name = normalize_name(meta)
+    new_order = {
+        "cinemaraton plus": 10,
+        "cinemax 2": 11,
+        "filmes suspense": 12,
+        "movies action": 13,
+        "movies thriller": 14,
+        "moviesphere": 15,
+        "moviesphere uk": 16,
+        "00s replay": 17,
+        "disney channel (united states)": 18,
+        "disney channel": 19,
+    }
+    if name in new_order:
+        return (1, new_order[name], name)
+    return (0, 0, name)
 
 def is_stream_alive(entry):
     meta, block, url = entry
@@ -119,7 +208,7 @@ infotainment_candidates = []
 movie_candidates = []
 sports_candidates = []
 
-# 1. Keep 100% of tel.m3u intact without US probe filtering (History TV18 goes to 2. Infotainment)
+# 1. Keep tel.m3u intact (History TV18 goes to 2. Infotainment)
 for meta, block, url in parse_m3u(telugu_url):
     if url in seen_urls:
         continue
@@ -131,6 +220,9 @@ for meta, block, url in parse_m3u(telugu_url):
         live_telugu.append((meta, block, url))
     seen_urls.add(url)
 
+# Sort Telugu channels in custom order
+live_telugu.sort(key=telugu_sort_key)
+
 # 2. Scan the entire iptv-org master playlist for additional Infotainment, Movies, and Sports
 for meta, block, url in parse_m3u(master_url):
     if url in seen_urls:
@@ -140,7 +232,7 @@ for meta, block, url in parse_m3u(master_url):
     raw_name = meta.split(",")[-1].strip().lower()
     base_name = normalize_name(meta)
 
-    if any(b in meta_lower for b in blocked_meta_keywords):
+    if any(b in meta_lower for b in blocked_meta_keywords) and base_name not in explicit_movie_country_exceptions:
         continue
 
     if base_name in allowed_movie_bases or any(k in raw_name for k in movie_keywords):
@@ -163,6 +255,9 @@ with ThreadPoolExecutor(max_workers=16) as pool:
     ]
     live_movies = [e for e, alive in zip(movie_candidates, pool.map(is_stream_alive, movie_candidates)) if alive]
     live_sports = [e for e, alive in zip(sports_candidates, pool.map(is_stream_alive, sports_candidates)) if alive]
+
+# Sort English Movies: existing channels first, followed by the 9 new channels in exact order
+live_movies.sort(key=movie_sort_key)
 
 # 4. Guard against writing an empty playlist if upstream fails
 if not live_telugu:
