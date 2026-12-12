@@ -31,7 +31,9 @@ sports_keywords = ("star sports",)
 # Exclude non-English regional feeds and non-nature "wild" shows (keeps [Geo-blocked])
 blocked_meta_keywords = (
     ".se@", ".dk@", ".no@", ".ru@", ".tr@", ".ar@", ".es@", ".fr@", ".de@",
-    ".it@", ".pt@", ".br@", ".pl@", ".ro@", ".hu@", ".bg@",
+    ".it@", ".pt@", ".br@", ".pl@", ".ro@", ".hu@", ".bg@", ".cz@", ".mx@", ".sa@",
+    "latin america", "espanol", "czech", "brazil", "chile", "colombia", "france",
+    "naturetime br", "naturetime es", "naturetime latam", "discovery kids",
     "wild 'n out", "wild at heart", "wildfire", "samsung wildlife"
 )
 
